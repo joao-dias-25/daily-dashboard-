@@ -13,14 +13,14 @@ Uma dashboard pessoal 100% client-side que pode ser hosted gratuitamente no GitH
 
 ## Deploy no GitHub Pages (Gratuito)
 
-1. Faz commit destes ficheiros para o teu repositório
-2. Vai a **Settings** → **Pages** no GitHub
-3. Em **Build and deployment**, seleciona:
-   - Source: `Deploy from a branch`
-   - Branch: `main` (ou o branch que usares)
-   - Folder: `/root` (ou `/docs` se quiseres)
-4. Clica **Save**
-5. A app estará disponível em `https://<username>.github.io/<repo>/`
+O workflow `.github/workflows/deploy-pages.yml` publica esta pasta no GitHub Pages sempre que há
+uma alteração em `free/` na branch `main`. Como a dashboard é HTML, CSS e JavaScript sem compilação,
+o workflow publica diretamente os ficheiros.
+
+1. Torna o repositório público para usar o GitHub Pages no plano gratuito.
+2. Em **Settings** → **Pages**, seleciona **GitHub Actions** como origem do deployment.
+3. Faz push para `main` e acompanha o workflow em **Actions**.
+4. A app estará disponível em `https://<username>.github.io/<repo>/`.
 
 ## Deploy no Vercel / Netlify (Gratuito)
 

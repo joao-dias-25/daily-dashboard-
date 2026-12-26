@@ -1,6 +1,7 @@
 from collections import Counter
 
 import pytest
+from api.routers.api.dashboard.route import get_session
 from api.routers.api.internal import health as health_module
 from api.routers.api.internal.health import PROBE_PATHS, mistral_configured
 from fastapi import FastAPI
@@ -29,6 +30,60 @@ def test_health_reports_status_and_dependencies(client: TestClient) -> None:
     data = res.json()
     assert data["status"] == "ok"
     assert set(data["deps"]) == {"mistral"}
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("GET", "/api/dashboard/tasks", None),
+        ("POST", "/api/dashboard/tasks", {"title": "Private task"}),
+        ("PUT", "/api/dashboard/tasks/1", {"title": "Changed task"}),
+        ("DELETE", "/api/dashboard/tasks/1", None),
+        ("GET", "/api/dashboard/shopping-list", None),
+        ("POST", "/api/dashboard/shopping-list", {"name": "Private item"}),
+        ("PUT", "/api/dashboard/shopping-list/1", {"name": "Changed item"}),
+        ("DELETE", "/api/dashboard/shopping-list/1", None),
+    ],
+)
+def test_dashboard_personal_data_requires_an_authenticated_caller(
+    client: TestClient, method: str, path: str, body: dict[str, str] | None
+) -> None:
+    install_caller_credentials(None)
+    try:
+        response = client.request(method, path, json=body)
+    finally:
+        install_caller_credentials(None)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_dashboard_accepts_an_authenticated_caller() -> None:
+    class Result:
+        def scalars(self):
+            return self
+
+        def all(self) -> list[object]:
+            return []
+
+    class Session:
+        async def execute(self, _statement: object) -> Result:
+            return Result()
+
+    async def session_override():
+        yield Session()
+
+    app = build_app()
+    app.dependency_overrides[get_session] = session_override
+    install_caller_credentials(_caller_credentials)
+    try:
+        with TestClient(app) as authenticated_client:
+            response = authenticated_client.get("/api/dashboard/tasks")
+    finally:
+        install_caller_credentials(None)
+
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.parametrize(
