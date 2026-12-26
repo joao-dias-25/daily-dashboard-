@@ -1,11 +1,10 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 import build_cybernews_feed
-from build_cybernews_feed import parse_feed
-from build_cybernews_feed import parse_posts_api
+from build_cybernews_feed import parse_feed, parse_posts_api
 
 
 class ParseFeedTests(unittest.TestCase):
@@ -70,19 +69,53 @@ class ParseFeedTests(unittest.TestCase):
         self.assertEqual(articles[0]["summary"], "API summary.")
         self.assertEqual(articles[0]["published_at"], "2025-12-26T10:00:00+00:00")
 
-    def test_falls_back_to_posts_api_and_reports_http_errors(self) -> None:
+    def test_reports_http_errors_for_each_feed_source(self) -> None:
         rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
         api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
-        with patch("build_cybernews_feed.urlopen", side_effect=[rss_error, api_error]) as urlopen:
-            with self.assertRaisesRegex(RuntimeError, "RSS and posts API both failed.*HTTP 403"):
+        relay_error = HTTPError(build_cybernews_feed.RSS_RELAY_URL, 403, "Forbidden", {}, None)
+        with patch(
+            "build_cybernews_feed.urlopen",
+            side_effect=[rss_error, api_error, relay_error],
+        ) as urlopen:
+            with self.assertRaisesRegex(RuntimeError, "AllOrigins RSS relay.*HTTP 403"):
                 build_cybernews_feed.build_feed()
 
-        self.assertEqual(urlopen.call_count, 2)
-        rss_request, api_request = (call.args[0] for call in urlopen.call_args_list)
+        self.assertEqual(urlopen.call_count, 3)
+        rss_request, api_request, relay_request = (
+            call.args[0] for call in urlopen.call_args_list
+        )
         self.assertEqual(rss_request.full_url, build_cybernews_feed.FEED_URL)
         self.assertEqual(api_request.full_url, build_cybernews_feed.POSTS_API_URL)
+        self.assertEqual(relay_request.full_url, build_cybernews_feed.RSS_RELAY_URL)
         self.assertIn("application/rss+xml", rss_request.get_header("Accept"))
         self.assertTrue(rss_request.get_header("User-agent").startswith("Mozilla/5.0"))
+
+    def test_builds_feed_from_allorigins_raw_response(self) -> None:
+        rss = b"""<rss><channel><item>
+          <title>Relay headline</title>
+          <link>https://cybernews.com/security/story/</link>
+          <description>Relay summary.</description>
+          <pubDate>Fri, 26 Dec 2025 10:00:00 GMT</pubDate>
+        </item></channel></rss>"""
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = rss
+        response.__enter__.return_value = response
+        rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
+        api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
+        with (
+            patch(
+                "build_cybernews_feed.urlopen",
+                side_effect=[rss_error, api_error, response],
+            ) as urlopen,
+            patch("build_cybernews_feed.OUTPUT") as output,
+        ):
+            build_cybernews_feed.build_feed()
+
+        relay_request = urlopen.call_args_list[2].args[0]
+        self.assertEqual(relay_request.full_url, build_cybernews_feed.RSS_RELAY_URL)
+        feed_output = json.loads(output.write_text.call_args.args[0])
+        self.assertEqual(feed_output[0]["title"], "Relay headline")
 
 
 if __name__ == "__main__":
