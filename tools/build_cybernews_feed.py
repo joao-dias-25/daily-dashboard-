@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -104,12 +104,25 @@ def parse_feed(feed: bytes) -> list[dict[str, str]]:
 
 
 def build_feed() -> None:
-    request = Request(FEED_URL, headers={"User-Agent": "DailyCanvas/1.0"})
+    request = Request(
+        FEED_URL,
+        headers={
+            "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://cybernews.com/",
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+        },
+    )
     try:
         with urlopen(request, timeout=20) as response:
             if response.status != 200:
                 raise RuntimeError(f"Cybernews feed returned HTTP {response.status}")
             feed = response.read(MAX_FEED_BYTES + 1)
+    except HTTPError as error:
+        raise RuntimeError(f"Cybernews feed returned HTTP {error.code}") from error
     except URLError as error:
         raise RuntimeError("Could not download the Cybernews feed") from error
 
