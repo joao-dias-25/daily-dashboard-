@@ -619,9 +619,11 @@ input:focus-visible {
 
 /* News */
 .news-item {
+    display: block;
     padding: 15px 0;
     border-bottom: 1px solid #eee;
-    cursor: pointer;
+    color: inherit;
+    text-decoration: none;
     transition: background 0.2s;
 }
 
@@ -634,6 +636,11 @@ input:focus-visible {
     margin: 0 -10px;
     padding: 15px 10px;
     border-radius: 8px;
+}
+
+.news-item:focus-visible {
+    outline: 3px solid rgba(52, 116, 92, 0.3);
+    outline-offset: 2px;
 }
 
 .news-title {
