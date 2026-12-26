@@ -1,5 +1,8 @@
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
+import build_cybernews_feed
 from build_cybernews_feed import parse_feed
 
 
@@ -46,6 +49,16 @@ class ParseFeedTests(unittest.TestCase):
     def test_raises_when_feed_has_no_usable_articles(self) -> None:
         with self.assertRaisesRegex(ValueError, "no usable articles"):
             parse_feed(b"<rss><channel><item /></channel></rss>")
+
+    def test_request_uses_rss_headers_and_reports_http_errors(self) -> None:
+        error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
+        with patch("build_cybernews_feed.urlopen", side_effect=error) as urlopen:
+            with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+                build_cybernews_feed.build_feed()
+
+        request = urlopen.call_args.args[0]
+        self.assertIn("application/rss+xml", request.get_header("Accept"))
+        self.assertTrue(request.get_header("User-agent").startswith("Mozilla/5.0"))
 
 
 if __name__ == "__main__":

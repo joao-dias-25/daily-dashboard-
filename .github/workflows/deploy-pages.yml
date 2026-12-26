@@ -1,6 +1,13 @@
 name: Deploy free dashboard
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "free/**"
+      - "tools/build_cybernews_feed.py"
+      - ".github/workflows/deploy-pages.yml"
   push:
     branches:
       - main
@@ -22,7 +29,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate-feed:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build Cybernews feed
+        run: python3 tools/build_cybernews_feed.py
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
