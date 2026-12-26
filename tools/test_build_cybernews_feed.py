@@ -1,9 +1,11 @@
+import json
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
 import build_cybernews_feed
 from build_cybernews_feed import parse_feed
+from build_cybernews_feed import parse_posts_api
 
 
 class ParseFeedTests(unittest.TestCase):
@@ -50,15 +52,37 @@ class ParseFeedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no usable articles"):
             parse_feed(b"<rss><channel><item /></channel></rss>")
 
-    def test_request_uses_rss_headers_and_reports_http_errors(self) -> None:
-        error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
-        with patch("build_cybernews_feed.urlopen", side_effect=error) as urlopen:
-            with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+    def test_parses_wordpress_posts_api_response(self) -> None:
+        payload = json.dumps(
+            [
+                {
+                    "date": "2025-12-26T10:00:00",
+                    "link": "https://cybernews.com/security/story/",
+                    "title": {"rendered": "API headline"},
+                    "excerpt": {"rendered": "<p>API <strong>summary</strong>.</p>"},
+                }
+            ]
+        ).encode()
+
+        articles = parse_posts_api(payload)
+
+        self.assertEqual(articles[0]["title"], "API headline")
+        self.assertEqual(articles[0]["summary"], "API summary.")
+        self.assertEqual(articles[0]["published_at"], "2025-12-26T10:00:00+00:00")
+
+    def test_falls_back_to_posts_api_and_reports_http_errors(self) -> None:
+        rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
+        api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
+        with patch("build_cybernews_feed.urlopen", side_effect=[rss_error, api_error]) as urlopen:
+            with self.assertRaisesRegex(RuntimeError, "RSS and posts API both failed.*HTTP 403"):
                 build_cybernews_feed.build_feed()
 
-        request = urlopen.call_args.args[0]
-        self.assertIn("application/rss+xml", request.get_header("Accept"))
-        self.assertTrue(request.get_header("User-agent").startswith("Mozilla/5.0"))
+        self.assertEqual(urlopen.call_count, 2)
+        rss_request, api_request = (call.args[0] for call in urlopen.call_args_list)
+        self.assertEqual(rss_request.full_url, build_cybernews_feed.FEED_URL)
+        self.assertEqual(api_request.full_url, build_cybernews_feed.POSTS_API_URL)
+        self.assertIn("application/rss+xml", rss_request.get_header("Accept"))
+        self.assertTrue(rss_request.get_header("User-agent").startswith("Mozilla/5.0"))
 
 
 if __name__ == "__main__":

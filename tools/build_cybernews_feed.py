@@ -12,6 +12,10 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 FEED_URL = "https://cybernews.com/feed/"
+POSTS_API_URL = (
+    "https://cybernews.com/wp-json/wp/v2/posts"
+    "?per_page=8&_fields=date,link,title,excerpt"
+)
 OUTPUT = Path(__file__).resolve().parent.parent / "free" / "news.json"
 MAX_FEED_BYTES = 2_000_000
 MAX_ARTICLES = 8
@@ -26,12 +30,20 @@ class _TextOnly(HTMLParser):
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
 
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"br", "div", "li", "ol", "p", "ul"}:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"br", "div", "li", "ol", "p", "ul"}:
+            self.parts.append(" ")
+
 
 def _plain_text(value: str) -> str:
     parser = _TextOnly()
     parser.feed(value)
     parser.close()
-    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+    return re.sub(r"\s+", " ", "".join(parser.parts)).strip()
 
 
 def _child_text(element: ElementTree.Element, names: set[str]) -> str:
@@ -63,38 +75,46 @@ def _published_at(value: str) -> str | None:
     return published.astimezone(timezone.utc).isoformat()
 
 
+def _article(title: str, link: str, summary: str, published_at: str) -> dict[str, str] | None:
+    title = _plain_text(title)
+    summary = _plain_text(summary)
+    published = _published_at(published_at)
+    parsed_link = urlparse(link)
+    hostname = parsed_link.hostname or ""
+    if (
+        not title
+        or not summary
+        or not published
+        or parsed_link.scheme != "https"
+        or not (hostname == "cybernews.com" or hostname.endswith(".cybernews.com"))
+    ):
+        return None
+
+    if len(summary) > MAX_SUMMARY_LENGTH:
+        summary = summary[: MAX_SUMMARY_LENGTH - 1].rstrip() + "…"
+    return {
+        "title": title,
+        "summary": summary,
+        "source": "Cybernews",
+        "url": link,
+        "published_at": published,
+    }
+
+
 def parse_feed(feed: bytes) -> list[dict[str, str]]:
     root = ElementTree.fromstring(feed)
     entries = [element for element in root.iter() if element.tag.rsplit("}", 1)[-1] in {"item", "entry"}]
     articles = []
 
     for entry in entries:
-        title = _plain_text(_child_text(entry, {"title"}))
-        link = _article_url(entry)
-        summary = _plain_text(_child_text(entry, {"description", "encoded", "summary", "content"}))
-        published_at = _published_at(_child_text(entry, {"pubDate", "published", "updated", "date"}))
-        parsed_link = urlparse(link)
-        hostname = parsed_link.hostname or ""
-        if (
-            not title
-            or not summary
-            or not published_at
-            or parsed_link.scheme != "https"
-            or not (hostname == "cybernews.com" or hostname.endswith(".cybernews.com"))
-        ):
-            continue
-
-        if len(summary) > MAX_SUMMARY_LENGTH:
-            summary = summary[: MAX_SUMMARY_LENGTH - 1].rstrip() + "…"
-        articles.append(
-            {
-                "title": title,
-                "summary": summary,
-                "source": "Cybernews",
-                "url": link,
-                "published_at": published_at,
-            }
+        article = _article(
+            _child_text(entry, {"title"}),
+            _article_url(entry),
+            _child_text(entry, {"description", "encoded", "summary", "content"}),
+            _child_text(entry, {"pubDate", "published", "updated", "date"}),
         )
+        if article:
+            articles.append(article)
         if len(articles) == MAX_ARTICLES:
             break
 
@@ -103,11 +123,49 @@ def parse_feed(feed: bytes) -> list[dict[str, str]]:
     return articles
 
 
-def build_feed() -> None:
+def parse_posts_api(payload: bytes) -> list[dict[str, str]]:
+    posts = json.loads(payload)
+    if not isinstance(posts, list):
+        raise ValueError("Cybernews posts API returned an invalid response")
+
+    articles = []
+    for post in posts:
+        if not isinstance(post, dict):
+            continue
+        title = post.get("title")
+        excerpt = post.get("excerpt")
+        link = post.get("link")
+        published_at = post.get("date")
+        if (
+            not isinstance(title, dict)
+            or not isinstance(excerpt, dict)
+            or not isinstance(title.get("rendered"), str)
+            or not isinstance(excerpt.get("rendered"), str)
+            or not isinstance(link, str)
+            or not isinstance(published_at, str)
+        ):
+            continue
+        article = _article(
+            title["rendered"],
+            link,
+            excerpt["rendered"],
+            published_at,
+        )
+        if article:
+            articles.append(article)
+        if len(articles) == MAX_ARTICLES:
+            break
+
+    if not articles:
+        raise ValueError("Cybernews posts API has no usable articles")
+    return articles
+
+
+def _download(url: str) -> bytes:
     request = Request(
-        FEED_URL,
+        url,
         headers={
-            "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7",
+            "Accept": "application/json, application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7",
             "Accept-Language": "en-US,en;q=0.9",
             "Referer": "https://cybernews.com/",
             "User-Agent": (
@@ -119,17 +177,30 @@ def build_feed() -> None:
     try:
         with urlopen(request, timeout=20) as response:
             if response.status != 200:
-                raise RuntimeError(f"Cybernews feed returned HTTP {response.status}")
+                raise RuntimeError(f"Cybernews returned HTTP {response.status} for {url}")
             feed = response.read(MAX_FEED_BYTES + 1)
     except HTTPError as error:
-        raise RuntimeError(f"Cybernews feed returned HTTP {error.code}") from error
+        raise RuntimeError(f"Cybernews returned HTTP {error.code} for {url}") from error
     except URLError as error:
-        raise RuntimeError("Could not download the Cybernews feed") from error
+        raise RuntimeError(f"Could not download {url} from Cybernews") from error
 
     if len(feed) > MAX_FEED_BYTES:
-        raise RuntimeError("Cybernews feed exceeded the 2 MB size limit")
+        raise RuntimeError(f"Cybernews response from {url} exceeded the 2 MB size limit")
+    return feed
 
-    articles = parse_feed(feed)
+
+def build_feed() -> None:
+    try:
+        articles = parse_feed(_download(FEED_URL))
+    except (RuntimeError, ValueError) as feed_error:
+        print(f"Cybernews RSS unavailable ({feed_error}); trying its posts API")
+        try:
+            articles = parse_posts_api(_download(POSTS_API_URL))
+        except (RuntimeError, ValueError) as api_error:
+            raise RuntimeError(
+                f"Cybernews RSS and posts API both failed: {feed_error}; {api_error}"
+            ) from api_error
+
     OUTPUT.write_text(json.dumps(articles, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(articles)} Cybernews articles to {OUTPUT}")
 
