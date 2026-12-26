@@ -216,7 +216,8 @@ def parse_jina_response(payload: bytes) -> list[dict[str, str]]:
     parser.feed(html)
     parser.close()
     if not parser.articles:
-        raise ValueError("Jina Reader returned no usable Cybernews articles")
+        preview = re.sub(r"\s+", " ", html).strip()[:240]
+        raise ValueError(f"Jina Reader returned no usable Cybernews articles: {preview!r}")
     return parser.articles[:MAX_ARTICLES]
 
 
