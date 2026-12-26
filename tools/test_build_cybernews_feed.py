@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 import build_cybernews_feed
-from build_cybernews_feed import parse_feed, parse_posts_api
+from build_cybernews_feed import parse_feed, parse_jina_response, parse_posts_api
 
 
 class ParseFeedTests(unittest.TestCase):
@@ -69,26 +69,49 @@ class ParseFeedTests(unittest.TestCase):
         self.assertEqual(articles[0]["summary"], "API summary.")
         self.assertEqual(articles[0]["published_at"], "2025-12-26T10:00:00+00:00")
 
+    def test_parses_jina_reader_rss_html(self) -> None:
+        payload = json.dumps(
+            {
+                "data": {
+                    "html": """
+                    <html><body><div>
+                      <h3><a href="https://cybernews.com/security/story/">Jina headline</a></h3>
+                      <p>Jina summary.</p>
+                      <time>Fri, 26 Dec 2025 10:00:00 GMT</time>
+                    </div></body></html>
+                    """
+                }
+            }
+        ).encode()
+
+        articles = parse_jina_response(payload)
+
+        self.assertEqual(articles[0]["title"], "Jina headline")
+        self.assertEqual(articles[0]["summary"], "Jina summary.")
+
     def test_reports_http_errors_for_each_feed_source(self) -> None:
         rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
         api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
         relay_error = HTTPError(build_cybernews_feed.RSS_RELAY_URL, 403, "Forbidden", {}, None)
+        jina_error = HTTPError(build_cybernews_feed.JINA_READER_URL, 403, "Forbidden", {}, None)
         with patch(
             "build_cybernews_feed.urlopen",
-            side_effect=[rss_error, api_error, relay_error],
+            side_effect=[rss_error, api_error, relay_error, jina_error],
         ) as urlopen:
             with self.assertRaisesRegex(RuntimeError, "AllOrigins RSS relay.*HTTP 403"):
                 build_cybernews_feed.build_feed()
 
-        self.assertEqual(urlopen.call_count, 3)
-        rss_request, api_request, relay_request = (
+        self.assertEqual(urlopen.call_count, 4)
+        rss_request, api_request, relay_request, jina_request = (
             call.args[0] for call in urlopen.call_args_list
         )
         self.assertEqual(rss_request.full_url, build_cybernews_feed.FEED_URL)
         self.assertEqual(api_request.full_url, build_cybernews_feed.POSTS_API_URL)
         self.assertEqual(relay_request.full_url, build_cybernews_feed.RSS_RELAY_URL)
+        self.assertEqual(jina_request.full_url, build_cybernews_feed.JINA_READER_URL)
         self.assertIn("application/rss+xml", rss_request.get_header("Accept"))
         self.assertTrue(rss_request.get_header("User-agent").startswith("Mozilla/5.0"))
+        self.assertEqual(jina_request.get_header("X-respond-with"), "html")
 
     def test_builds_feed_from_allorigins_raw_response(self) -> None:
         rss = b"""<rss><channel><item>
