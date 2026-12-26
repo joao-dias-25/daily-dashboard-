@@ -37,8 +37,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build Cybernews feed
-        run: python3 tools/build_cybernews_feed.py
+      - name: Test news feed parsing
+        run: python3 -m unittest discover -s tools -p 'test_build_cybernews_feed.py'
   deploy:
     if: github.event_name != 'pull_request'
     environment:
@@ -48,8 +48,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build Cybernews feed
+      - name: Build news feed
+        id: news
+        continue-on-error: true
         run: python3 tools/build_cybernews_feed.py
+      - name: Warn when news feed is unavailable
+        if: steps.news.outcome == 'failure'
+        run: echo "::warning::News feed unavailable; continuing deployment without news.json."
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload static dashboard

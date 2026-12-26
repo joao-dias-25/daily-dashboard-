@@ -14,9 +14,10 @@ Uma dashboard pessoal 100% client-side que pode ser hosted gratuitamente no GitH
 
 ## Deploy no GitHub Pages (Gratuito)
 
-O workflow `.github/workflows/deploy-pages.yml` gera um JSON estático a partir do RSS do Cybernews
-e publica esta pasta no GitHub Pages. O feed é atualizado a cada 6 horas e também quando há alterações
-em `free/` na branch `main`; assim, o browser não precisa de contornar restrições CORS do RSS.
+O workflow `.github/workflows/deploy-pages.yml` tenta gerar um JSON estático a partir do RSS ou da API
+do Cybernews, com uma pesquisa RSS do Google News filtrada para `cybernews.com` como alternativa. O feed
+é atualizado a cada 6 horas e também quando há alterações em `free/` na branch `main`. Se nenhuma origem
+estiver disponível, o dashboard é publicado sem notícias e apresenta uma mensagem de indisponibilidade.
 
 1. Torna o repositório público para usar o GitHub Pages no plano gratuito.
 2. Em **Settings** → **Pages**, seleciona **GitHub Actions** como origem do deployment.
