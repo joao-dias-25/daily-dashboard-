@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📊 Daily Dashboard</h1>
+            <p id="current-date"></p>
+        </header>
+
+        <div class="grid">
+            <!-- Weather Widget -->
+            <div class="card" id="weather-card">
+                <h2>🌤️ Weather - Porto</h2>
+                <div id="weather-content">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+
+            <!-- Stocks Widget -->
+            <div class="card" id="stocks-card">
+                <h2>📈 Markets</h2>
+                <div id="stocks-content">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+
+            <!-- Calendar Widget -->
+            <div class="card" id="calendar-card">
+                <h2>📅 Next 7 Days</h2>
+                <div id="calendar-content"></div>
+            </div>
+
+            <!-- Tasks Widget -->
+            <div class="card" id="tasks-card">
+                <h2>✅ Today's Tasks</h2>
+                <div class="add-form">
+                    <input type="text" id="task-input" placeholder="Add a task...">
+                    <button onclick="addTask()">Add</button>
+                </div>
+                <div id="tasks-content"></div>
+            </div>
+
+            <!-- Shopping List Widget -->
+            <div class="card" id="shopping-card">
+                <h2>🛒 Shopping List</h2>
+                <div class="add-form">
+                    <input type="text" id="shopping-input" placeholder="Add item...">
+                    <button onclick="addShoppingItem()">Add</button>
+                </div>
+                <div id="shopping-content"></div>
+            </div>
+
+            <!-- News Widget -->
+            <div class="card" id="news-card">
+                <h2>📰 News Feed</h2>
+                <div id="news-content">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
