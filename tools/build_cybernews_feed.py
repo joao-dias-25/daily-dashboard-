@@ -7,7 +7,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -16,6 +16,7 @@ POSTS_API_URL = (
     "https://cybernews.com/wp-json/wp/v2/posts"
     "?per_page=8&_fields=date,link,title,excerpt"
 )
+RSS_RELAY_URL = f"https://api.allorigins.win/raw?url={quote(FEED_URL, safe='')}"
 OUTPUT = Path(__file__).resolve().parent.parent / "free" / "news.json"
 MAX_FEED_BYTES = 2_000_000
 MAX_ARTICLES = 8
@@ -102,7 +103,10 @@ def _article(title: str, link: str, summary: str, published_at: str) -> dict[str
 
 
 def parse_feed(feed: bytes) -> list[dict[str, str]]:
-    root = ElementTree.fromstring(feed)
+    try:
+        root = ElementTree.fromstring(feed)
+    except ElementTree.ParseError as error:
+        raise ValueError("Cybernews RSS is not valid XML") from error
     entries = [element for element in root.iter() if element.tag.rsplit("}", 1)[-1] in {"item", "entry"}]
     articles = []
 
@@ -177,12 +181,12 @@ def _download(url: str) -> bytes:
     try:
         with urlopen(request, timeout=20) as response:
             if response.status != 200:
-                raise RuntimeError(f"Cybernews returned HTTP {response.status} for {url}")
+                raise RuntimeError(f"Feed request to {url} returned HTTP {response.status}")
             feed = response.read(MAX_FEED_BYTES + 1)
     except HTTPError as error:
-        raise RuntimeError(f"Cybernews returned HTTP {error.code} for {url}") from error
+        raise RuntimeError(f"Feed request to {url} returned HTTP {error.code}") from error
     except URLError as error:
-        raise RuntimeError(f"Could not download {url} from Cybernews") from error
+        raise RuntimeError(f"Could not download {url}") from error
 
     if len(feed) > MAX_FEED_BYTES:
         raise RuntimeError(f"Cybernews response from {url} exceeded the 2 MB size limit")
@@ -190,16 +194,21 @@ def _download(url: str) -> bytes:
 
 
 def build_feed() -> None:
-    try:
-        articles = parse_feed(_download(FEED_URL))
-    except (RuntimeError, ValueError) as feed_error:
-        print(f"Cybernews RSS unavailable ({feed_error}); trying its posts API")
+    sources = (
+        ("Cybernews RSS", FEED_URL, parse_feed),
+        ("Cybernews posts API", POSTS_API_URL, parse_posts_api),
+        ("AllOrigins RSS relay", RSS_RELAY_URL, parse_feed),
+    )
+    errors = []
+    for name, url, parser in sources:
         try:
-            articles = parse_posts_api(_download(POSTS_API_URL))
-        except (RuntimeError, ValueError) as api_error:
-            raise RuntimeError(
-                f"Cybernews RSS and posts API both failed: {feed_error}; {api_error}"
-            ) from api_error
+            articles = parser(_download(url))
+            break
+        except (RuntimeError, ValueError) as error:
+            errors.append(f"{name}: {error}")
+            print(f"{name} unavailable ({error})")
+    else:
+        raise RuntimeError("Could not build Cybernews feed: " + "; ".join(errors))
 
     OUTPUT.write_text(json.dumps(articles, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(articles)} Cybernews articles to {OUTPUT}")
