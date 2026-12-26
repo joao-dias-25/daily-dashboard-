@@ -63,7 +63,7 @@ bun run check
 
 O workflow publica a pasta `free/` no GitHub Pages quando há alterações relevantes na branch `main` e também tenta atualizar o feed a cada seis horas. Em **Settings → Pages**, configura **GitHub Actions** como origem de publicação.
 
-O feed tenta obter artigos do RSS e da API pública do Cybernews; como alternativa, usa uma pesquisa RSS do Google News filtrada para `cybernews.com`. A publicação depende de o workflow conseguir gerar um feed válido. Atualmente, o GitHub Actions recebe erros HTTP 403 do Cybernews e 503 do Google News, pelo que a atualização automática pode falhar antes da publicação.
+O feed tenta obter artigos do RSS e da API pública do Cybernews; como alternativa, usa uma pesquisa RSS do Google News filtrada para `cybernews.com`. Se nenhuma origem estiver disponível, o workflow avisa e publica o dashboard sem notícias; o cartão apresenta uma mensagem de indisponibilidade. Atualmente, o GitHub Actions recebe erros HTTP 403 do Cybernews e 503 do Google News.
 
 ### Aplicação completa
 
