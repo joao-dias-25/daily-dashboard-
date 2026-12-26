@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 import build_cybernews_feed
-from build_cybernews_feed import parse_feed, parse_jina_response, parse_posts_api
+from build_cybernews_feed import parse_feed, parse_google_news_feed, parse_posts_api
 
 
 class ParseFeedTests(unittest.TestCase):
@@ -69,60 +69,61 @@ class ParseFeedTests(unittest.TestCase):
         self.assertEqual(articles[0]["summary"], "API summary.")
         self.assertEqual(articles[0]["published_at"], "2025-12-26T10:00:00+00:00")
 
-    def test_parses_jina_reader_rss_html(self) -> None:
-        payload = json.dumps(
-            {
-                "data": {
-                    "html": """
-                    <html><body><div>
-                      <h3><a href="https://cybernews.com/security/story/">Jina headline</a></h3>
-                      <p>Jina summary.</p>
-                      <time>Fri, 26 Dec 2025 10:00:00 GMT</time>
-                    </div></body></html>
-                    """
-                }
-            }
-        ).encode()
+    def test_parses_google_news_results_only_from_cybernews(self) -> None:
+        feed = b"""<rss><channel>
+          <item>
+            <title>Cybernews via Google News</title>
+            <link>https://news.google.com/rss/articles/cybernews-story</link>
+            <description>Cybernews summary.</description>
+            <pubDate>Fri, 26 Dec 2025 10:00:00 GMT</pubDate>
+            <source url="https://cybernews.com/">Cybernews</source>
+          </item>
+          <item>
+            <title>Other publisher</title>
+            <link>https://news.google.com/rss/articles/other-story</link>
+            <description>Ignored</description>
+            <pubDate>Fri, 26 Dec 2025 10:00:00 GMT</pubDate>
+            <source url="https://example.com/">Example</source>
+          </item>
+        </channel></rss>"""
 
-        articles = parse_jina_response(payload)
+        articles = parse_google_news_feed(feed)
 
-        self.assertEqual(articles[0]["title"], "Jina headline")
-        self.assertEqual(articles[0]["summary"], "Jina summary.")
+        self.assertEqual(len(articles), 1)
+        self.assertEqual(articles[0]["source"], "Cybernews")
+        self.assertEqual(articles[0]["url"], "https://news.google.com/rss/articles/cybernews-story")
 
     def test_reports_http_errors_for_each_feed_source(self) -> None:
         rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
         api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
-        relay_error = HTTPError(build_cybernews_feed.RSS_RELAY_URL, 403, "Forbidden", {}, None)
-        jina_error = HTTPError(build_cybernews_feed.JINA_READER_URL, 403, "Forbidden", {}, None)
         with patch(
             "build_cybernews_feed.urlopen",
-            side_effect=[rss_error, api_error, relay_error, jina_error],
+            side_effect=[rss_error, api_error, HTTPError(
+                build_cybernews_feed.GOOGLE_NEWS_URL, 503, "Unavailable", {}, None
+            )],
         ) as urlopen:
-            with self.assertRaisesRegex(RuntimeError, "AllOrigins RSS relay.*HTTP 403"):
+            with self.assertRaisesRegex(RuntimeError, "Google News Cybernews search.*HTTP 503"):
                 build_cybernews_feed.build_feed()
 
-        self.assertEqual(urlopen.call_count, 4)
-        rss_request, api_request, relay_request, jina_request = (
-            call.args[0] for call in urlopen.call_args_list
-        )
+        self.assertEqual(urlopen.call_count, 3)
+        rss_request, api_request, google_request = (call.args[0] for call in urlopen.call_args_list)
         self.assertEqual(rss_request.full_url, build_cybernews_feed.FEED_URL)
         self.assertEqual(api_request.full_url, build_cybernews_feed.POSTS_API_URL)
-        self.assertEqual(relay_request.full_url, build_cybernews_feed.RSS_RELAY_URL)
-        self.assertEqual(jina_request.full_url, build_cybernews_feed.JINA_READER_URL)
+        self.assertEqual(google_request.full_url, build_cybernews_feed.GOOGLE_NEWS_URL)
         self.assertIn("application/rss+xml", rss_request.get_header("Accept"))
         self.assertTrue(rss_request.get_header("User-agent").startswith("Mozilla/5.0"))
-        self.assertEqual(jina_request.get_header("X-respond-with"), "html")
 
-    def test_builds_feed_from_allorigins_raw_response(self) -> None:
-        rss = b"""<rss><channel><item>
-          <title>Relay headline</title>
-          <link>https://cybernews.com/security/story/</link>
-          <description>Relay summary.</description>
+    def test_builds_feed_from_google_news_after_official_sources_fail(self) -> None:
+        google_feed = b"""<rss><channel><item>
+          <title>Google News headline</title>
+          <link>https://news.google.com/rss/articles/cybernews-story</link>
+          <description>Google News summary.</description>
           <pubDate>Fri, 26 Dec 2025 10:00:00 GMT</pubDate>
+          <source url="https://cybernews.com/">Cybernews</source>
         </item></channel></rss>"""
         response = MagicMock()
         response.status = 200
-        response.read.return_value = rss
+        response.read.return_value = google_feed
         response.__enter__.return_value = response
         rss_error = HTTPError(build_cybernews_feed.FEED_URL, 403, "Forbidden", {}, None)
         api_error = HTTPError(build_cybernews_feed.POSTS_API_URL, 403, "Forbidden", {}, None)
@@ -135,10 +136,10 @@ class ParseFeedTests(unittest.TestCase):
         ):
             build_cybernews_feed.build_feed()
 
-        relay_request = urlopen.call_args_list[2].args[0]
-        self.assertEqual(relay_request.full_url, build_cybernews_feed.RSS_RELAY_URL)
+        google_request = urlopen.call_args_list[2].args[0]
+        self.assertEqual(google_request.full_url, build_cybernews_feed.GOOGLE_NEWS_URL)
         feed_output = json.loads(output.write_text.call_args.args[0])
-        self.assertEqual(feed_output[0]["title"], "Relay headline")
+        self.assertEqual(feed_output[0]["title"], "Google News headline")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlparse
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -16,8 +16,10 @@ POSTS_API_URL = (
     "https://cybernews.com/wp-json/wp/v2/posts"
     "?per_page=8&_fields=date,link,title,excerpt"
 )
-RSS_RELAY_URL = f"https://api.allorigins.win/raw?url={quote(FEED_URL, safe='')}"
-JINA_READER_URL = f"https://r.jina.ai/{FEED_URL}"
+GOOGLE_NEWS_URL = (
+    "https://news.google.com/rss/search"
+    "?q=site%3Acybernews.com&hl=en-US&gl=US&ceid=US:en"
+)
 OUTPUT = Path(__file__).resolve().parent.parent / "free" / "news.json"
 MAX_FEED_BYTES = 2_000_000
 MAX_ARTICLES = 8
@@ -39,45 +41,6 @@ class _TextOnly(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in {"br", "div", "li", "ol", "p", "ul"}:
             self.parts.append(" ")
-
-
-class _RelayFeedParser(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.articles: list[dict[str, str]] = []
-        self.current: dict[str, str] | None = None
-        self.capture: str | None = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "div":
-            self.current = {"title": "", "link": "", "summary": "", "date": ""}
-        elif self.current is not None and tag == "a":
-            href = dict(attrs).get("href")
-            if href and not self.current["link"]:
-                self.current["link"] = href
-                self.capture = "title"
-        elif self.current is not None and tag == "p":
-            self.capture = "summary"
-        elif self.current is not None and tag == "time":
-            self.capture = "date"
-
-    def handle_data(self, data: str) -> None:
-        if self.current is not None and self.capture:
-            self.current[self.capture] += data
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in {"a", "p", "time"}:
-            self.capture = None
-        elif tag == "div" and self.current is not None:
-            article = _article(
-                self.current["title"],
-                self.current["link"],
-                self.current["summary"],
-                self.current["date"],
-            )
-            if article:
-                self.articles.append(article)
-            self.current = None
 
 
 def _plain_text(value: str) -> str:
@@ -116,18 +79,26 @@ def _published_at(value: str) -> str | None:
     return published.astimezone(timezone.utc).isoformat()
 
 
-def _article(title: str, link: str, summary: str, published_at: str) -> dict[str, str] | None:
+def _article(
+    title: str,
+    link: str,
+    summary: str,
+    published_at: str,
+    allow_google_news_link: bool = False,
+) -> dict[str, str] | None:
     title = _plain_text(title)
     summary = _plain_text(summary)
     published = _published_at(published_at)
     parsed_link = urlparse(link)
     hostname = parsed_link.hostname or ""
+    valid_cybernews_link = hostname == "cybernews.com" or hostname.endswith(".cybernews.com")
+    valid_google_news_link = allow_google_news_link and hostname == "news.google.com"
     if (
         not title
         or not summary
         or not published
         or parsed_link.scheme != "https"
-        or not (hostname == "cybernews.com" or hostname.endswith(".cybernews.com"))
+        or not (valid_cybernews_link or valid_google_news_link)
     ):
         return None
 
@@ -205,44 +176,54 @@ def parse_posts_api(payload: bytes) -> list[dict[str, str]]:
     return articles
 
 
-def parse_jina_response(payload: bytes) -> list[dict[str, str]]:
-    response = json.loads(payload)
-    data = response.get("data") if isinstance(response, dict) else None
-    html = data.get("html") if isinstance(data, dict) else None
-    if not isinstance(html, str):
-        raise ValueError("Jina Reader returned no feed HTML")
+def parse_google_news_feed(feed: bytes) -> list[dict[str, str]]:
+    try:
+        root = ElementTree.fromstring(feed)
+    except ElementTree.ParseError as error:
+        raise ValueError("Google News RSS is not valid XML") from error
+    entries = [element for element in root.iter() if element.tag.rsplit("}", 1)[-1] == "item"]
+    articles = []
 
-    parser = _RelayFeedParser()
-    parser.feed(html)
-    parser.close()
-    if not parser.articles:
-        preview = re.sub(r"\s+", " ", html).strip()[:240]
-        raise ValueError(f"Jina Reader returned no usable Cybernews articles: {preview!r}")
-    return parser.articles[:MAX_ARTICLES]
+    for entry in entries:
+        source = next(
+            (child for child in entry if child.tag.rsplit("}", 1)[-1] == "source"),
+            None,
+        )
+        source_url = urlparse(source.get("url", "") if source is not None else "")
+        source_host = source_url.hostname or ""
+        if source_url.scheme != "https" or not (
+            source_host == "cybernews.com" or source_host.endswith(".cybernews.com")
+        ):
+            continue
+        article = _article(
+            _child_text(entry, {"title"}),
+            _article_url(entry),
+            _child_text(entry, {"description"}),
+            _child_text(entry, {"pubDate"}),
+            allow_google_news_link=True,
+        )
+        if article:
+            articles.append(article)
+        if len(articles) == MAX_ARTICLES:
+            break
+
+    if not articles:
+        raise ValueError("Google News feed has no usable Cybernews articles")
+    return articles
 
 
-def _download(
-    url: str,
-    timeout: int = 20,
-    extra_headers: dict[str, str] | None = None,
-) -> bytes:
+def _download(url: str) -> bytes:
     headers = {
         "Accept": "application/json, application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7",
         "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://cybernews.com/",
         "User-Agent": (
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         ),
     }
-    if extra_headers:
-        headers.update(extra_headers)
-    request = Request(
-        url,
-        headers=headers,
-    )
+    request = Request(url, headers=headers)
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with urlopen(request, timeout=20) as response:
             if response.status != 200:
                 raise RuntimeError(f"Feed request to {url} returned HTTP {response.status}")
             feed = response.read(MAX_FEED_BYTES + 1)
@@ -258,21 +239,14 @@ def _download(
 
 def build_feed() -> None:
     sources = (
-        ("Cybernews RSS", FEED_URL, parse_feed, 20, None),
-        ("Cybernews posts API", POSTS_API_URL, parse_posts_api, 20, None),
-        ("AllOrigins RSS relay", RSS_RELAY_URL, parse_feed, 10, None),
-        (
-            "Jina Reader",
-            JINA_READER_URL,
-            parse_jina_response,
-            20,
-            {"Accept": "application/json", "X-Respond-With": "html"},
-        ),
+        ("Cybernews RSS", FEED_URL, parse_feed),
+        ("Cybernews posts API", POSTS_API_URL, parse_posts_api),
+        ("Google News Cybernews search", GOOGLE_NEWS_URL, parse_google_news_feed),
     )
     errors = []
-    for name, url, parser, timeout, headers in sources:
+    for name, url, parser in sources:
         try:
-            articles = parser(_download(url, timeout, headers))
+            articles = parser(_download(url))
             break
         except (RuntimeError, ValueError) as error:
             errors.append(f"{name}: {error}")
