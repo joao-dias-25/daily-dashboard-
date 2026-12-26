@@ -355,39 +355,56 @@ function deleteShoppingItem(id) {
 }
 
 // ==================== News ====================
-function loadNews() {
-    // Mock news - in production, use a news API or RSS feed
-    const articles = [
-        {
-            title: 'Inteligência Artificial avança em 2026',
-            summary: 'Novos desenvolvimentos em IA generativa prometem revolucionar a indústria.',
-            source: 'Tech News',
-            time: new Date(Date.now() - 2 * 60 * 60 * 1000)
-        },
-        {
-            title: 'Mercados financeiros em alta',
-            summary: 'Bolsas europeias registam ganhos significativos hoje.',
-            source: 'Financial Times',
-            time: new Date(Date.now() - 5 * 60 * 60 * 1000)
-        },
-        {
-            title: 'Portugal investe em energias renováveis',
-            summary: 'Novo plano visa aumentar capacidade solar em 30%.',
-            source: 'Eco News',
-            time: new Date(Date.now() - 24 * 60 * 60 * 1000)
-        }
-    ];
+function createNewsItem(article) {
+    if (!article || typeof article.title !== 'string' || typeof article.summary !== 'string') {
+        return null;
+    }
 
-    document.getElementById('news-content').innerHTML = articles.map(article => `
-        <div class="news-item" onclick="window.open('https://example.com', '_blank')">
-            <div class="news-title">${article.title}</div>
-            <div class="news-summary">${article.summary}</div>
-            <div class="news-meta">
-                <span>${article.source}</span>
-                <span>${timeAgo(article.time)}</span>
-            </div>
-        </div>
-    `).join('');
+    const url = new URL(article.url);
+    const isCybernewsLink = url.protocol === 'https:'
+        && (url.hostname === 'cybernews.com' || url.hostname.endsWith('.cybernews.com'));
+    if (!isCybernewsLink) return null;
+
+    const item = document.createElement('a');
+    item.className = 'news-item';
+    item.href = url.href;
+    item.target = '_blank';
+    item.rel = 'noopener noreferrer';
+
+    const title = document.createElement('div');
+    title.className = 'news-title';
+    title.textContent = article.title;
+
+    const summary = document.createElement('div');
+    summary.className = 'news-summary';
+    summary.textContent = article.summary;
+
+    const meta = document.createElement('div');
+    meta.className = 'news-meta';
+    const source = document.createElement('span');
+    source.textContent = article.source || 'Cybernews';
+    const published = document.createElement('span');
+    published.textContent = timeAgo(article.published_at);
+    meta.append(source, published);
+    item.append(title, summary, meta);
+    return item;
+}
+
+async function loadNews() {
+    const content = document.getElementById('news-content');
+    try {
+        const response = await fetch('news.json', { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`Cybernews feed request failed (${response.status})`);
+
+        const articles = await response.json();
+        if (!Array.isArray(articles)) throw new Error('Cybernews feed has an invalid format');
+        const items = articles.slice(0, 8).map(createNewsItem).filter(Boolean);
+        if (items.length === 0) throw new Error('Cybernews feed has no usable articles');
+        content.replaceChildren(...items);
+    } catch (error) {
+        content.innerHTML = '<div class="empty-state">Feed Cybernews indisponível. Tenta novamente mais tarde.</div>';
+        console.error('Unable to load Cybernews feed', error);
+    }
 }
 
 // ==================== Initialization ====================

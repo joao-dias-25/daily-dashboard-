@@ -9,14 +9,14 @@ Uma dashboard pessoal 100% client-side que pode ser hosted gratuitamente no GitH
 - 📅 **Calendário dos próximos 7 dias**
 - ✅ **Tarefas diarias** (localStorage)
 - 🛒 **Lista de compras** (localStorage)
-- 📰 **Feed de notícias**
+- 📰 **Feed Cybernews** (atualizado a cada 6 horas)
 - 📱 **Pré-visualização Mobile/Desktop** com layout adaptável
 
 ## Deploy no GitHub Pages (Gratuito)
 
-O workflow `.github/workflows/deploy-pages.yml` publica esta pasta no GitHub Pages sempre que há
-uma alteração em `free/` na branch `main`. Como a dashboard é HTML, CSS e JavaScript sem compilação,
-o workflow publica diretamente os ficheiros.
+O workflow `.github/workflows/deploy-pages.yml` gera um JSON estático a partir do RSS do Cybernews
+e publica esta pasta no GitHub Pages. O feed é atualizado a cada 6 horas e também quando há alterações
+em `free/` na branch `main`; assim, o browser não precisa de contornar restrições CORS do RSS.
 
 1. Torna o repositório público para usar o GitHub Pages no plano gratuito.
 2. Em **Settings** → **Pages**, seleciona **GitHub Actions** como origem do deployment.
@@ -25,16 +25,17 @@ o workflow publica diretamente os ficheiros.
 
 ## Deploy no Vercel / Netlify (Gratuito)
 
-1. Faz push para o GitHub
-2. Importa o repositório no [Vercel](https://vercel.com) ou [Netlify](https://netlify.com)
-3. Build command: deixe vazio (é HTML estático)
-4. Publish directory: `/free` (ou a pasta onde estão os ficheiros)
+1. Importa o repositório no [Vercel](https://vercel.com) ou [Netlify](https://netlify.com)
+2. Mantém a raiz do repositório como diretório do projeto
+3. Build command: `python3 tools/build_cybernews_feed.py`
+4. Publish directory: `free`
 5. Deploy!
 
 ## Personalização
 
 - Usa o seletor **Desktop/Mobile** no topo para alternar o layout; a escolha fica guardada neste browser
-- Edita `app.js` para mudar as APIs de notícias
+- Edita `tools/build_cybernews_feed.py` para mudar a origem RSS
+- Executa `python3 tools/build_cybernews_feed.py` para gerar o feed antes de servir localmente
 - Adiciona eventos reais no `loadCalendar()`
 - Modifica `styles.css` para alterar o design
 

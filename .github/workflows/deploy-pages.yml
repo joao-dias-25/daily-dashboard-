@@ -6,8 +6,11 @@ on:
       - main
     paths:
       - "free/**"
+      - "tools/build_cybernews_feed.py"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
 
 permissions:
   contents: read
@@ -27,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Build Cybernews feed
+        run: python3 tools/build_cybernews_feed.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload static dashboard
