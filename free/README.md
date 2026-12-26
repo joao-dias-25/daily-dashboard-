@@ -10,6 +10,7 @@ Uma dashboard pessoal 100% client-side que pode ser hosted gratuitamente no GitH
 - ✅ **Tarefas diarias** (localStorage)
 - 🛒 **Lista de compras** (localStorage)
 - 📰 **Feed de notícias**
+- 📱 **Pré-visualização Mobile/Desktop** com layout adaptável
 
 ## Deploy no GitHub Pages (Gratuito)
 
@@ -32,6 +33,7 @@ o workflow publica diretamente os ficheiros.
 
 ## Personalização
 
+- Usa o seletor **Desktop/Mobile** no topo para alternar o layout; a escolha fica guardada neste browser
 - Edita `app.js` para mudar as APIs de notícias
 - Adiciona eventos reais no `loadCalendar()`
 - Modifica `styles.css` para alterar o design

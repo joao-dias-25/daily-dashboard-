@@ -28,9 +28,9 @@ function timeAgo(dateString) {
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
 
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    return `${diffDays}d ago`;
+    if (diffMins < 60) return `há ${diffMins} min`;
+    if (diffHours < 24) return `há ${diffHours} h`;
+    return `há ${diffDays} d`;
 }
 
 // ==================== LocalStorage Helpers ====================
@@ -41,6 +41,29 @@ function getStorage(key) {
 
 function setStorage(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
+}
+
+function setupViewToggle() {
+    const shell = document.querySelector('.app-shell');
+    const buttons = document.querySelectorAll('[data-view-toggle]');
+    const savedMode = localStorage.getItem('dashboard-view-mode');
+    const initialMode = savedMode === 'mobile' || savedMode === 'desktop'
+        ? savedMode
+        : window.matchMedia('(max-width: 760px)').matches ? 'mobile' : 'desktop';
+
+    function setViewMode(mode) {
+        shell.dataset.viewMode = mode;
+        buttons.forEach(button => {
+            const isActive = button.dataset.viewToggle === mode;
+            button.setAttribute('aria-pressed', String(isActive));
+        });
+        localStorage.setItem('dashboard-view-mode', mode);
+    }
+
+    buttons.forEach(button => {
+        button.addEventListener('click', () => setViewMode(button.dataset.viewToggle));
+    });
+    setViewMode(initialMode);
 }
 
 // ==================== Weather ====================
@@ -191,9 +214,9 @@ function loadCalendar() {
     // Mock data - in a real app, integrate with Google Calendar API
     const today = new Date();
     const events = [
-        { day: 1, title: 'Team Meeting', time: '14:00', location: 'Office' },
-        { day: 3, title: 'Dentist Appointment', time: '17:00', location: 'Clinic' },
-        { day: 5, title: 'Project Deadline', time: '09:00', location: '' }
+        { day: 1, title: 'Reunião de equipa', time: '14:00', location: 'Escritório' },
+        { day: 3, title: 'Consulta no dentista', time: '17:00', location: 'Clínica' },
+        { day: 5, title: 'Prazo do projeto', time: '09:00', location: '' }
     ];
 
     let html = '';
@@ -336,14 +359,14 @@ function loadNews() {
     // Mock news - in production, use a news API or RSS feed
     const articles = [
         {
-            title: 'Inteligência Artificial avança em 2025',
+            title: 'Inteligência Artificial avança em 2026',
             summary: 'Novos desenvolvimentos em IA generativa prometem revolucionar a indústria.',
             source: 'Tech News',
             time: new Date(Date.now() - 2 * 60 * 60 * 1000)
         },
         {
             title: 'Mercados financeiros em alta',
-            summary: 'Bolsas europeias registam gains Significant hoje.',
+            summary: 'Bolsas europeias registam ganhos significativos hoje.',
             source: 'Financial Times',
             time: new Date(Date.now() - 5 * 60 * 60 * 1000)
         },
@@ -370,6 +393,7 @@ function loadNews() {
 // ==================== Initialization ====================
 function init() {
     document.getElementById('current-date').textContent = getCurrentDate();
+    setupViewToggle();
 
     // Load all widgets
     loadWeather();

@@ -3,67 +3,162 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daily Dashboard</title>
+    <meta name="theme-color" content="#f4f6f3">
+    <title>Daily Canvas</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>📊 Daily Dashboard</h1>
-            <p id="current-date"></p>
-        </header>
+    <div class="app-shell" data-view-mode="desktop">
+        <aside class="sidebar">
+            <a class="brand" href="#overview" aria-label="Daily Canvas, início">
+                <span class="brand-mark" aria-hidden="true">d</span>
+                <span>daily<span class="brand-light">canvas</span></span>
+            </a>
 
-        <div class="grid">
-            <!-- Weather Widget -->
-            <div class="card" id="weather-card">
-                <h2>🌤️ Weather - Porto</h2>
-                <div id="weather-content">
-                    <div class="loading">Loading...</div>
+            <p class="sidebar-label">O teu espaço</p>
+            <nav class="side-nav" aria-label="Navegação principal">
+                <a class="nav-link active" href="#overview"><span aria-hidden="true">◈</span> Visão geral</a>
+                <a class="nav-link" href="#weather-card"><span aria-hidden="true">☼</span> Meteorologia</a>
+                <a class="nav-link" href="#stocks-card"><span aria-hidden="true">↗</span> Mercados</a>
+                <a class="nav-link" href="#calendar-card"><span aria-hidden="true">▦</span> Agenda</a>
+                <a class="nav-link" href="#tasks-card"><span aria-hidden="true">✓</span> Tarefas</a>
+                <a class="nav-link" href="#shopping-card"><span aria-hidden="true">◇</span> Compras</a>
+                <a class="nav-link" href="#news-card"><span aria-hidden="true">≋</span> Notícias</a>
+            </nav>
+
+            <div class="sidebar-note">
+                <span class="sidebar-note-icon" aria-hidden="true">✦</span>
+                <div>
+                    <strong>Um dia de cada vez</strong>
+                    <span>O teu espaço pessoal</span>
                 </div>
             </div>
+        </aside>
 
-            <!-- Stocks Widget -->
-            <div class="card" id="stocks-card">
-                <h2>📈 Markets</h2>
-                <div id="stocks-content">
-                    <div class="loading">Loading...</div>
-                </div>
-            </div>
+        <main class="main-content" id="overview">
+            <div class="container">
+                <header class="topbar">
+                    <div class="page-heading">
+                        <p class="eyebrow">O TEU ESPAÇO PESSOAL</p>
+                        <h1>Bom dia <span aria-hidden="true">✦</span></h1>
+                        <p class="current-date" id="current-date"></p>
+                    </div>
+                    <div class="topbar-actions">
+                        <span class="live-indicator"><span></span> Hoje</span>
+                        <div class="view-switch" role="group" aria-label="Modo de visualização">
+                            <button type="button" data-view-toggle="desktop" aria-pressed="true">
+                                <span aria-hidden="true">▣</span> Desktop
+                            </button>
+                            <button type="button" data-view-toggle="mobile" aria-pressed="false">
+                                <span aria-hidden="true">▯</span> Mobile
+                            </button>
+                        </div>
+                    </div>
+                </header>
 
-            <!-- Calendar Widget -->
-            <div class="card" id="calendar-card">
-                <h2>📅 Next 7 Days</h2>
-                <div id="calendar-content"></div>
-            </div>
+                <nav class="mobile-nav" aria-label="Navegação rápida">
+                    <a href="#overview"><span aria-hidden="true">◈</span> Início</a>
+                    <a href="#calendar-card"><span aria-hidden="true">▦</span> Agenda</a>
+                    <a href="#tasks-card"><span aria-hidden="true">✓</span> Tarefas</a>
+                    <a href="#shopping-card"><span aria-hidden="true">◇</span> Compras</a>
+                </nav>
 
-            <!-- Tasks Widget -->
-            <div class="card" id="tasks-card">
-                <h2>✅ Today's Tasks</h2>
-                <div class="add-form">
-                    <input type="text" id="task-input" placeholder="Add a task...">
-                    <button onclick="addTask()">Add</button>
-                </div>
-                <div id="tasks-content"></div>
-            </div>
+                <section class="canvas" aria-label="Quadro do dia">
+                    <div class="canvas-heading">
+                        <div>
+                            <p class="eyebrow">UM ESPAÇO PARA O TEU DIA</p>
+                            <h2>O teu quadro do dia</h2>
+                        </div>
+                        <span class="canvas-count"><span aria-hidden="true">✦</span> 6 cartões</span>
+                    </div>
 
-            <!-- Shopping List Widget -->
-            <div class="card" id="shopping-card">
-                <h2>🛒 Shopping List</h2>
-                <div class="add-form">
-                    <input type="text" id="shopping-input" placeholder="Add item...">
-                    <button onclick="addShoppingItem()">Add</button>
-                </div>
-                <div id="shopping-content"></div>
-            </div>
+                    <div class="grid">
+                        <article class="card weather-card" id="weather-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">AGORA</p>
+                                    <h2>Meteorologia</h2>
+                                </div>
+                                <span class="card-context">Porto, PT</span>
+                            </div>
+                            <div id="weather-content">
+                                <div class="loading">A carregar meteorologia…</div>
+                            </div>
+                        </article>
 
-            <!-- News Widget -->
-            <div class="card" id="news-card">
-                <h2>📰 News Feed</h2>
-                <div id="news-content">
-                    <div class="loading">Loading...</div>
-                </div>
+                        <article class="card" id="stocks-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">MERCADOS</p>
+                                    <h2>Em destaque</h2>
+                                </div>
+                                <span class="card-icon" aria-hidden="true">↗</span>
+                            </div>
+                            <div id="stocks-content">
+                                <div class="loading">A carregar mercados…</div>
+                            </div>
+                        </article>
+
+                        <article class="card" id="calendar-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">PRÓXIMOS 7 DIAS</p>
+                                    <h2>Agenda</h2>
+                                </div>
+                                <span class="card-icon" aria-hidden="true">▦</span>
+                            </div>
+                            <div id="calendar-content"></div>
+                        </article>
+
+                        <article class="card" id="tasks-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">PEQUENOS PASSOS</p>
+                                    <h2>Tarefas de hoje</h2>
+                                </div>
+                                <span class="card-icon" aria-hidden="true">✓</span>
+                            </div>
+                            <div class="add-form">
+                                <input type="text" id="task-input" placeholder="O que precisas de fazer?" aria-label="Nova tarefa">
+                                <button type="button" onclick="addTask()">Adicionar</button>
+                            </div>
+                            <div id="tasks-content"></div>
+                        </article>
+
+                        <article class="card" id="shopping-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">LEMBRAR MAIS TARDE</p>
+                                    <h2>Lista de compras</h2>
+                                </div>
+                                <span class="card-icon" aria-hidden="true">◇</span>
+                            </div>
+                            <div class="add-form">
+                                <input type="text" id="shopping-input" placeholder="Adicionar à lista…" aria-label="Novo artigo">
+                                <button type="button" onclick="addShoppingItem()">Adicionar</button>
+                            </div>
+                            <div id="shopping-content"></div>
+                        </article>
+
+                        <article class="card" id="news-card">
+                            <div class="card-heading">
+                                <div>
+                                    <p class="card-kicker">PARA TE MANTER A PAR</p>
+                                    <h2>Leituras do dia</h2>
+                                </div>
+                                <span class="card-icon" aria-hidden="true">≋</span>
+                            </div>
+                            <div id="news-content">
+                                <div class="loading">A carregar notícias…</div>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+                <footer class="page-footer">Feito para dar espaço ao que importa.</footer>
             </div>
         </div>
+    </main>
     </div>
 
     <script src="app.js"></script>
